@@ -1,19 +1,22 @@
-# 이가영 — Portfolio
+# 이가영 Portfolio
 
 Infrastructure / Cloud Security Engineer 포트폴리오. 빌드 과정 없는 순수 HTML/CSS/JS 정적 사이트 (GitHub Pages).
 
 ## 구조
 
-- `index.html` — 홈. **gayoungOS**: 부팅 화면 뒤에 데스크톱이 뜨고, 아이콘을 누르면 창이 열립니다.
+- `index.html`: 홈. **gayoungOS**: 부팅 화면 뒤에 데스크톱이 뜨고, 아이콘을 누르면 창이 열립니다.
   - 창은 제목 표시줄을 끌어서 이동, 빨간 점으로 닫기, `ESC`로도 닫힘
-  - 오른쪽 위 **색 조절** — 색조/채도 슬라이더, 어두운/밝은 배경, 무채색. 고른 값은 브라우저에 저장됨
-- `plain.html` — 같은 내용의 평범한 스크롤 버전 (자바스크립트 없이도 전부 읽힘)
-- `project-1-aws-devsecops.html` — AI 기반 AWS DevSecOps Control Plane
-- `project-2-security-automation.html` — Rocky Linux & DB 시스템 보안 자동화
-- `project-3-incident-response.html` — 보안 사고 원인 분석 및 대응 방안 도출
-- `project-4-autohack-infra.html` — AUTO HACK 2026 자동차 보안 CTF 인프라·대시보드
+  - 오른쪽 위 **색 조절**: 색조/채도 슬라이더, 어두운/밝은 배경, 무채색. 고른 값은 브라우저에 저장됨
+- `plain.html`: 같은 내용의 평범한 스크롤 버전 (자바스크립트 없이도 전부 읽힘)
+- `project-5-api-discovery.html`: API 식별 및 흐름 추적 도구 (화면 번호 01)
+- `project-6-askdrive.html`: AskDrive 권한 기반 AI 문서 검색 (02)
+- `project-1-aws-devsecops.html`: AI 기반 AWS DevSecOps Control Plane (04)
+- `project-2-security-automation.html`: Rocky Linux & DB 시스템 보안 자동화 (05)
+- `project-3-incident-response.html`: 보안 사고 원인 분석 및 대응 방안 도출 (06)
+- `project-4-autohack-infra.html`: AUTOHACK 2026 자동차 보안 CTF 인프라·대시보드 (03)
+- `images/`: 상세 페이지에 쓰는 화면 캡처
 
-`design-*.html`, `pick.html` 은 디자인 고를 때 쓴 미리보기 파일입니다. 배포에 필요 없으니 지워도 됩니다.
+파일 이름의 번호는 만든 순서이고, 화면 번호는 보여 주는 순서입니다. 이미 공유한 링크가 깨지지 않도록 파일 이름은 바꾸지 않습니다.
 
 ## 색
 

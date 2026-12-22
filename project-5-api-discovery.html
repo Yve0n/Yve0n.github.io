@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API 식별 및 흐름 추적 도구 | Gayoung Lee</title>
+<meta name="description" content="소스 코드, API 명세, 로그를 비교해 숨은 API와 개인정보 흐름을 찾는 오픈소스 도구. BoB 15기 5인 팀 프로젝트.">
+<meta property="og:title" content="API 식별 및 흐름 추적 도구 | Gayoung Lee">
+<meta property="og:description" content="소스 코드, API 명세, 로그를 비교해 숨은 API와 개인정보 흐름을 찾는 오픈소스 도구. BoB 15기 5인 팀 프로젝트.">
+<meta property="og:type" content="article">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090a0e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2385a3ea' stroke-width='1.4' opacity='0.55'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%238f73e7'/%3E%3C/svg%3E">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+<style>
+  :root{
+    --blue:#090a0e;
+    --line:#85a3ea;
+    --accent:#85a3ea;
+    --accent2:#8f73e7;
+    --accent-soft:rgba(140,163,217,.12);
+    --accent-line:rgba(143,164,214,.4);
+    --line-dim:rgba(143,164,214,.22);
+    --line-soft:rgba(143,164,214,.13);
+    --surface:rgba(140,163,217,.05);
+    --surface-hi:rgba(140,163,217,.09);
+    --text:#e8eaed;
+    --text-dim:#aeb2bc;
+    --muted:#6e7687;
+    --amber:#8f73e7;
+    --mono:ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans:'Pretendard', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--blue); color:var(--text); font-family:var(--sans);
+    background-image:
+      linear-gradient(var(--line-dim) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line-dim) 1px, transparent 1px);
+    background-size:26px 26px;
+  }
+  a{color:inherit; text-decoration:none;}
+  a:focus-visible{outline:2px solid var(--amber); outline-offset:3px;}
+  .wrap{max-width:920px; margin:0 auto; padding:0 24px;}
+
+  nav{border-bottom:1px solid var(--line-dim); padding:18px 0; position:sticky; top:0; background:rgba(0,0,0,0.9); backdrop-filter:blur(8px); z-index:50;}
+  nav .wrap{display:flex; justify-content:space-between; align-items:center;}
+  .back{font-family:var(--mono); font-size:13.5px; color:var(--text); transition:color .15s ease; display:inline-flex; align-items:center; min-height:44px;}
+  .back:hover{color:var(--line);}
+  .repo-btn{font-family:var(--mono); font-size:12.5px; padding:9px 18px; border:1px solid var(--line); transition:all .18s ease; display:inline-flex; align-items:center; min-height:44px;}
+  .repo-btn:hover{background:var(--line); color:#000;}
+
+  header.top{padding:60px 0 44px; border-bottom:1px solid var(--line-dim);}
+  .tag{font-family:var(--mono); font-size:11.5px; color:var(--line); border:1px solid var(--line-dim); padding:6px 14px; display:inline-block; margin-bottom:20px;}
+  h1{font-size:32px; font-weight:700; line-height:1.35; max-width:760px; text-wrap:balance;}
+  .subtitle{margin-top:10px; color:var(--muted); font-size:15px;}
+  .meta-row{margin-top:20px; display:flex; gap:28px; flex-wrap:wrap; font-family:var(--mono); font-size:13px; color:var(--muted);}
+  .meta-row b{color:var(--text); font-weight:600;}
+  .tech-tags{margin-top:22px; display:flex; flex-wrap:wrap; gap:7px;}
+  .tech-tags span{font-size:12.5px; border:1px solid var(--line-dim); padding:6px 12px; border-radius:4px; color:var(--text); font-family:var(--mono);}
+
+  section{padding:48px 0; border-bottom:1px solid var(--line-dim);}
+  .eyebrow{font-family:var(--mono); font-size:11.5px; color:var(--line); letter-spacing:2px; margin-bottom:10px;}
+  h2{font-size:22px; font-weight:700; margin-bottom:20px; text-wrap:balance;}
+  h3.sub{font-size:16px; font-weight:700; margin:22px 0 10px; color:var(--text);}
+  p{color:var(--text); line-height:1.85; font-size:15.5px; margin-bottom:14px; max-width:none; text-wrap:pretty;}
+  .card-note{background:var(--surface); border:1px solid var(--line-dim); padding:18px 20px; margin:10px 0 20px;}
+  .card-note p{margin-bottom:0; font-size:14.5px;}
+  .flow-box{margin-top:8px; margin-bottom:20px; font-family:var(--mono); font-size:13px; color:var(--line); background:var(--surface); border:1px solid var(--line-dim); padding:16px 18px; white-space:pre-wrap; line-height:2;}
+  .arch-flow{display:grid; gap:12px; margin:8px 0 22px;}
+  .flow-lane{background:var(--surface); border:1px solid var(--line-dim); padding:18px;}
+  .flow-lane .lane-title{font-family:var(--mono); font-size:11.5px; color:var(--line); letter-spacing:1px; margin-bottom:13px; font-weight:700; text-align:center;}
+  .flow-steps{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:18px;}
+  .flow-steps span{position:relative; color:var(--text); background:var(--accent-soft); border:1px solid var(--line-dim); padding:8px 11px; font-size:12.5px; line-height:1.4; text-align:center;}
+  .flow-steps .result-step{color:#000; background:var(--line); border-color:var(--line); font-weight:800;}
+  .flow-steps span:not(:last-child)::after{content:'→'; position:absolute; right:-15px; top:50%; transform:translateY(-50%); color:var(--line); font-family:var(--mono); font-weight:700;}
+  .feature-flow{margin:10px 0 18px;}
+  .surface-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px; margin-top:8px;}
+  .surface-card{background:var(--surface); border:1px solid var(--line-dim); padding:22px 18px 18px; text-align:center; display:flex; flex-direction:column;}
+  .surface-card h4{font-size:16px; color:var(--text); margin-bottom:18px;}
+  .surface-body{flex:1; display:flex; flex-direction:column; justify-content:flex-start;}
+  .surface-card .label{font-family:var(--mono); font-size:10.5px; color:var(--line); font-weight:700; letter-spacing:.6px; margin-bottom:7px;}
+  .surface-card p{font-size:13px; line-height:1.7; color:var(--text); margin-bottom:10px; max-width:none; font-weight:650;}
+  .surface-card .control-text{color:var(--text); font-weight:700;}
+  .surface-card .risk-arrow{color:var(--line); font-family:var(--mono); font-size:20px; font-weight:800; line-height:1; margin:2px 0 10px;}
+  .surface-card p:last-child{margin-bottom:0;}
+  .process-timeline{display:flex; justify-content:center; align-items:stretch; gap:28px; margin:18px 0 12px;}
+  .process-step{position:relative; flex:1 1 0; min-width:0; max-width:180px; background:var(--surface); border:1px solid var(--line-dim); padding:16px 14px; min-height:118px; display:flex; flex-direction:column; justify-content:center;}
+  .process-step:not(:last-child)::after{content:'→'; position:absolute; right:-22px; top:50%; transform:translateY(-50%); color:var(--line); font-family:var(--mono); font-size:18px; font-weight:700;}
+  .process-step .num{font-family:var(--mono); font-size:11px; color:var(--line); margin-bottom:10px; font-weight:700; text-align:center;}
+  .process-step b{display:block; color:var(--text); font-size:14px; margin-bottom:7px;}
+  .process-step .num b{display:inline; color:var(--text); font-size:14px; margin:0 0 0 6px;}
+  .process-step span{display:block; color:var(--muted); font-size:12.5px; line-height:1.6; text-align:center;}
+  .period-box{display:flex; justify-content:space-between; gap:16px; align-items:center; background:var(--accent-soft); border:1px solid var(--line-dim); padding:14px 16px; margin-bottom:20px;}
+  .period-box .label{font-family:var(--mono); font-size:11.5px; color:var(--line); font-weight:700;}
+  .period-box .value{font-size:14px; color:var(--text); font-weight:700;}
+
+  table{width:100%; border-collapse:collapse; margin-top:8px; background:var(--surface); border:1px solid var(--line-dim);}
+  th,td{text-align:left; padding:12px 14px; border-bottom:1px solid var(--line-dim); font-size:14px; line-height:1.6; color:var(--text);}
+  .center-table th,.center-table td{text-align:left; vertical-align:middle;}
+  th{font-family:var(--mono); font-size:11.5px; color:var(--line); text-transform:uppercase; letter-spacing:.5px; background:var(--accent-soft);}
+  tr:last-child td{border-bottom:none;}
+  td:first-child, th:first-child{color:var(--text); font-weight:600;}
+
+  ul.notes li{color:var(--text); line-height:1.85; font-size:14.5px; margin-bottom:10px;}
+  .problem-lines{color:var(--text); line-height:1.95; font-size:14.5px; margin:8px 0 14px; max-width:900px;}
+  .result-grid{display:grid; gap:10px; margin:8px 0 18px;}
+  .result-item{background:var(--surface); border:1px solid var(--line-dim); padding:16px 18px; text-align:left;}
+  .result-item b{display:block; color:var(--text); font-size:14.5px; margin-bottom:8px;}
+  .result-item span{display:block; color:var(--text); font-size:14px; line-height:1.75;}
+  .plain-lines{color:var(--text); font-size:14.5px; line-height:1.9; margin-top:8px;}
+  .plain-lines div{margin-bottom:8px;}
+  .plain-lines div:last-child{margin-bottom:0;}
+
+  .timeline{margin-top:8px; display:flex; flex-direction:column;}
+  .tl-step{display:flex; gap:18px; padding:14px 0; border-bottom:1px solid var(--line-dim);}
+  .tl-step:last-child{border-bottom:none;}
+  .tl-num{font-family:var(--mono); font-size:13px; color:var(--line); min-width:26px; font-weight:700;}
+  .tl-body b{display:block; font-size:14.5px; margin-bottom:4px;}
+  .tl-body span{color:var(--muted); font-size:13.5px; line-height:1.7;}
+
+  .team-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:8px;}
+  .team-card{background:var(--surface); border:1px solid var(--line-dim); padding:16px 18px;}
+  .team-card .name{font-weight:700; font-size:14.5px; margin-bottom:10px;}
+  .team-card .role-inline{color:var(--line);}
+  .team-card .role{font-family:var(--mono); font-size:11.5px; color:var(--line); margin:4px 0 8px;}
+  .team-card .tasks{font-size:13px; color:var(--muted); line-height:1.7;}
+
+  .story-flow{position:relative; margin-top:10px; padding-left:18px;}
+  .story-flow::before{content:''; position:absolute; left:38px; top:24px; bottom:24px; width:2px; background:var(--accent-line); box-shadow:0 0 12px var(--accent-line);}
+  .story-step{display:grid; grid-template-columns:58px 1fr; gap:18px; align-items:center; padding:14px 0;}
+  .story-step .marker{position:relative; z-index:1; width:42px; height:42px; display:flex; align-items:center; justify-content:center; background:var(--surface); border:1px solid var(--line-dim); color:var(--line); font-family:var(--mono); font-size:11px; font-weight:800;}
+  .story-step .content{background:var(--surface); border:1px solid var(--line-dim); padding:16px 18px; display:grid; grid-template-columns:74px 1fr; gap:18px; align-items:center;}
+  .story-step b{display:block; color:var(--line); font-family:var(--mono); font-size:13px; margin:0; text-align:center; letter-spacing:.5px;}
+  .story-step p{max-width:none; margin:0; color:var(--text); font-size:14px; line-height:1.8; text-align:left;}
+  .story-step.is-result .marker{background:var(--line); border-color:var(--line); color:#000;}
+  .story-step.is-result .content{border-color:var(--accent-line);}
+  .story-step.is-result p{font-weight:700;}
+
+  footer{padding:60px 0; text-align:center;}
+  footer p{color:var(--muted); font-family:var(--mono); font-size:12.5px; margin:0 auto 20px; max-width:none;}
+  footer a.cta{display:inline-flex; align-items:center; min-height:44px; font-family:var(--mono); font-size:13px; border:1px solid var(--line); padding:12px 26px; transition:all .18s ease;}
+  footer a.cta:hover{background:var(--line); color:#000;}
+
+  @media(max-width:720px){
+    h1{font-size:24px;} .team-grid{grid-template-columns:1fr;}
+    .process-timeline{align-items:center; flex-direction:column; gap:28px;}
+    .process-step{width:100%; max-width:280px; flex-basis:auto;}
+    .process-step:not(:last-child)::after{content:'↓'; right:50%; top:auto; bottom:-24px; transform:translateX(50%);}
+    .flow-steps{align-items:stretch; flex-direction:column; gap:22px;}
+    .flow-steps span{text-align:center;}
+    .flow-steps span:not(:last-child)::after{content:'↓'; right:50%; top:auto; bottom:-20px; transform:translateX(50%);}
+    .period-box{align-items:flex-start; flex-direction:column; gap:6px;}
+    .story-flow{padding-left:0;}
+    .story-flow::before{display:none;}
+    .story-step{grid-template-columns:1fr; gap:8px;}
+    .story-step .marker{margin:0 auto;}
+    .story-step .content{grid-template-columns:1fr; gap:8px; text-align:left;}
+    .story-step p,.story-step .content b{text-align:left;}
+    table, thead, tbody, th, td, tr{display:block;} th{display:none;}
+    td{border-bottom:none; padding:8px 0;} tr{border-bottom:1px solid var(--line-dim); padding:12px 0;}
+    td:first-child{margin-bottom:4px;}
+  }
+
+  /* ===== refreshed theme ===== */
+  html{scroll-behavior:smooth;}
+  body{
+    font-size:16px; line-height:1.7; -webkit-font-smoothing:antialiased;
+    background-color:var(--blue);
+    background-image:
+      linear-gradient(rgba(140,163,217,.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(140,163,217,.06) 1px, transparent 1px),
+      linear-gradient(rgba(140,163,217,.1) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(140,163,217,.1) 1px, transparent 1px),
+      radial-gradient(68% 52% at 20% 2%, rgba(140,163,217,.16), transparent 62%),
+      radial-gradient(56% 44% at 90% 88%, rgba(145,125,211,.1), transparent 60%);
+    background-size:26px 26px, 26px 26px, 130px 130px, 130px 130px, 100% 100%, 100% 100%;
+    background-attachment:fixed;
+  }
+  #rain{position:fixed; inset:0; z-index:0; opacity:.34; pointer-events:none;}
+  nav, header.top, section, footer, .wrap{position:relative; z-index:1;}
+  .wrap{max-width:980px; padding:0 28px;}
+
+  nav{
+    padding:14px 0; border-bottom:1px solid var(--line-soft);
+    background:rgba(8,9,12,.72); backdrop-filter:blur(14px) saturate(140%);
+  }
+  .back{font-size:14px; font-weight:650; color:var(--muted); gap:7px; border-radius:8px; padding:0 10px; margin-left:-10px; transition:color .16s ease, background .16s ease;}
+  .back:hover{color:var(--text); background:var(--surface-hi);}
+  .repo-btn{font-size:13px; font-weight:650; border-radius:10px; border-color:var(--line-dim); background:var(--surface); padding:0 18px; transition:transform .16s ease, border-color .16s ease, background .16s ease;}
+  .repo-btn:hover{background:var(--surface-hi); border-color:var(--accent-line); color:var(--text); transform:translateY(-2px);}
+
+  header.top{padding:76px 0 52px; border-bottom:1px solid var(--line-soft);}
+  .tag{
+    font-size:12px; font-weight:650; letter-spacing:.06em; border-radius:999px;
+    border-color:var(--accent-line); background:var(--accent-soft); color:#a9c8ff;
+    padding:6px 14px; margin-bottom:22px;
+  }
+  h1{font-size:clamp(28px,4.6vw,40px); font-weight:780; letter-spacing:-.03em; line-height:1.22;}
+  .subtitle{margin-top:14px; font-size:16px; line-height:1.8; max-width:720px; word-break:keep-all;}
+  .meta-row{gap:24px; font-size:13px;}
+  .meta-row b{font-weight:650; color:var(--text);}
+
+  section{padding:64px 0; border-bottom:1px solid var(--line-soft);}
+  .eyebrow{font-size:12px; letter-spacing:.14em; font-weight:700; color:var(--accent); margin-bottom:12px;}
+  h2{font-size:clamp(22px,3.4vw,27px); font-weight:750; letter-spacing:-.025em; margin-bottom:22px;}
+  h3.sub{font-size:16.5px; font-weight:700; letter-spacing:-.015em; margin:26px 0 12px;}
+  p{color:var(--text-dim); font-size:15.5px; line-height:1.85;}
+  ul.notes li, .problem-lines, .plain-lines{color:var(--text-dim);}
+
+  .card-note,.flow-box,.flow-lane,.surface-card,.process-step,.result-item,.team-card,
+  .story-step .marker,.story-step .content,table,.period-box{
+    border-radius:12px; border-color:var(--line-dim);
+  }
+  .card-note,.flow-box,.flow-lane,.surface-card,.process-step,.result-item,.team-card,
+  .story-step .marker,.story-step .content,table{background:var(--surface);}
+  .flow-steps span,.tech-tags span{border-radius:8px; border-color:var(--line-dim);}
+  .tech-tags span{font-size:12.5px; font-weight:600; color:var(--text-dim); background:var(--surface);}
+  .flow-steps .result-step{color:#06080e; background:var(--accent); border-color:transparent;}
+  .story-step.is-result .marker{color:#06080e; background:var(--accent); border-color:transparent;}
+  th{letter-spacing:.1em; font-weight:700; background:var(--accent-soft); color:var(--accent);}
+  table{overflow:hidden;}
+  th,td{border-bottom:1px solid var(--line-soft);}
+
+  footer{padding:72px 0 86px;}
+  footer a.cta{font-size:13.5px; font-weight:700; border-radius:10px; border-color:transparent; background:var(--accent); color:#06080e; transition:box-shadow .18s ease, transform .18s ease;}
+  footer a.cta:hover{background:var(--accent); color:#06080e; transform:translateY(-2px); box-shadow:0 10px 30px rgba(110,168,255,.28);}
+
+  body{word-break:keep-all; overflow-wrap:break-word;}
+
+  /* 흐름도: 넓은 화면에서는 같은 너비로 한 줄에 놓는다 */
+  @media(min-width:721px){
+    .flow-steps{flex-wrap:nowrap; align-items:stretch; gap:22px;}
+    .flow-steps span{flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; padding:9px 8px;}
+    .flow-steps span:not(:last-child)::after{right:-18px;}
+  }
+
+  /* 줄바꿈: 문장(x-s), 구절(x-c), 나열 항목(x-i) 단위로만 끊는다 */
+  x-s,x-i{display:inline-block; max-width:100%;}
+  x-s,x-c,x-i,td,th,li,h3,h4,p,dd,.flow-steps span,.process-step,.process-step *,.tasks,.num,.v,.result-item *,.story-step .content *,.surface-card *{text-wrap:balance;}
+  @media(max-width:720px){p,x-s,x-c,.lead{text-wrap:pretty;}}
+  @media(min-width:960px){x-c{display:inline-block; max-width:100%;}}
+
+  .ph{display:inline-block;}
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important; animation:none !important;} }
+
+  h1,h2,p,td,.result-item span,.tasks,.plain-lines,.meta-row{word-break:keep-all; overflow-wrap:break-word;}
+  .shot{margin:18px 0 8px;}
+  .shot img{display:block; width:100%; height:auto; border-radius:12px; border:1px solid var(--line-dim);}
+  .shot figcaption{margin-top:10px; font-size:13px; color:var(--text-dim); text-align:left; line-height:1.7; word-break:keep-all;}
+</style>
+</head>
+
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="back" href="index.html">← 돌아가기</a>
+    <a class="repo-btn" href="https://github.com/BoB-15th-SADE/sade-api" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
+  </div>
+</nav>
+
+<header class="top">
+  <div class="wrap">
+    <div class="tag">PROJECT 01&nbsp;· API SECURITY&nbsp;/ OPEN SOURCE</div>
+    <h1><span class="ph">숨은 API와 개인정보 흐름을 찾는</span> <span class="ph">오픈소스 도구</span></h1>
+    <div class="meta-row" style="flex-direction:column; gap:8px;">
+      <span><b>소속 | BoB 15기 AI기업보안</b></span>
+      <span><b> ROLE | <x-i>코드 스캐너&nbsp;·</x-i> <x-i>개인정보 흐름 분석&nbsp;·</x-i> <x-i>로그 수집/분석&nbsp;·</x-i> <x-i>API 인벤토리&nbsp;·</x-i> <x-i>점검 우선순위 선정&nbsp;·</x-i> <x-i>발표&nbsp;·</x-i> <x-i>기업 PoC</x-i></b></span>
+    </div>
+    <div class="tech-tags">
+      <span>Python</span><span>FastAPI</span><span>tree-sitter</span><span>PostgreSQL</span><span>ClickHouse</span><span>Vector</span><span>Kafka</span><span>React&nbsp;/ TS</span><span>Docker Compose</span><span>GitHub Actions</span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">BACKGROUND</div>
+    <h2>01 프로젝트 개요</h2>
+    <p><x-s>소스 코드, API 명세, 호출 로그를 비교해 운영 중인 API를 하나의 목록으로 만드는 오픈소스 도구입니다.</x-s> <x-s>BoB 15기 AI기업보안 트랙에서 5인 팀으로 만들었습니다.</x-s></p>
+    <p class="problem-lines">
+      <b>1. 명세에 없는 API</b>: 문서에 없는데 실제로 호출되는 API(Shadow)는 점검 대상에서 빠짐<br>
+      <b>2. 알기 어려운 개인정보 경로</b>: 요청에 담긴 개인정보가 로그, DB, 외부 호출 중 어디로 가는지 코드를 읽어야 알 수 있음<br>
+      <b>3. 정하기 어려운 점검 순서</b>: API가 수백 개일 때 무엇부터 볼지 근거가 필요
+    </p>
+    <figure class="shot">
+      <img src="images/api-inventory.png" width="1600" height="748" alt="API 인벤토리 화면. 메서드, 경로, 서비스, 우선순위, 외부 노출, 명세 등록 여부, 호출 수가 표로 나온다">
+      <figcaption>예제 데이터로 만든 API 인벤토리. ① 명세에 없는데 호출되는 API ② 명세에는 있는데 호출이 없는 API ③ 외부에서 호출되는 API</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">MY ROLE &amp; PROCESS</div>
+    <h2>02 담당 역할</h2>
+    <div class="team-grid" style="grid-template-columns:1fr;">
+      <div class="team-card"><div class="name">이가영&nbsp;· <span class="role-inline">코드 분석&nbsp;· 로그 파이프라인&nbsp;· 인벤토리</span></div><div class="tasks"><x-i>코드 스캐너 정확도 개선과 언어 확장&nbsp;·</x-i> <x-i>개인정보 흐름(taint) 분석&nbsp;·</x-i> <x-i>CSV/syslog/Kafka 로그 수집과 분석&nbsp;·</x-i> <x-i>API 인벤토리 화면&nbsp;·</x-i> <x-i>점검 우선순위(P1~P5) 기준 선정&nbsp;·</x-i> <x-i>팀원 PR 검증&nbsp;·</x-i> <x-i>1&#8288;·2&#8288;·3차 발표&nbsp;·</x-i> <x-i>기업 PoC 진행</x-i></div></div>
+    </div>
+    <p style="margin-top:18px;">팀원의 PR은 직접 돌려 보고, 놓치는 사례를 찾아 리뷰로 남겼습니다.</p>
+    <div class="period-box" style="margin-top:18px;"><span class="label">PERIOD</span><span class="value">2026.09 ~ 2026.12</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">ARCHITECTURE</div>
+    <h2>03 시스템 구성</h2>
+    <div class="arch-flow">
+      <div class="flow-lane">
+        <div class="lane-title">코드 분석</div>
+        <div class="flow-steps">
+          <span>GitHub 저장소&nbsp;/ zip</span>
+          <span>tree-sitter 구문 분석</span>
+          <span>API&nbsp;· 호출 관계 추출</span>
+          <span>개인정보 흐름 추적</span>
+          <span class="result-step">API별 근거와 코드 위치</span>
+        </div>
+      </div>
+      <div class="flow-lane">
+        <div class="lane-title">로그 분석</div>
+        <div class="flow-steps">
+          <span>CSV&nbsp;· syslog(TLS)&nbsp;· Kafka</span>
+          <span>Vector 정규화&nbsp;· 값 가리기</span>
+          <span>ClickHouse 중복 제거 저장</span>
+          <span>서비스&nbsp;· 경로 판별</span>
+          <span class="result-step">API별 호출 수&nbsp;· 출발지</span>
+        </div>
+      </div>
+      <div class="flow-lane">
+        <div class="lane-title">통합</div>
+        <div class="flow-steps">
+          <span>코드 + 명세 + 로그</span>
+          <span>API 단위로 매칭</span>
+          <span>Shadow&nbsp;· 외부 노출 판정</span>
+          <span>우선순위 P1~P5</span>
+          <span class="result-step">인벤토리&nbsp;· 조치 안내</span>
+        </div>
+      </div>
+    </div>
+    <p><x-s>고객 코드를 빌드하지 않고 읽기만 해서 분석합니다.</x-s> <x-s>모든 분석은 설치한 서버 안에서 끝나고, 로그 값은 저장하지 않고 타입만 남깁니다.</x-s></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">KEY FEATURES</div>
+    <h2>04 맡은 핵심 기능</h2>
+    <div class="result-grid">
+      <div class="result-item"><b>1. 여러 언어의 API 식별</b><span><x-s>Spring(Java, Kotlin), NestJS, PHP, FastAPI에서 놓치던 API와 오탐을 줄임.</x-s> <x-s>서비스 간 HTTP 호출은 언어마다 따로 처리하던 것을 공통 구조로 전환</x-s></span></div>
+      <div class="result-item"><b>2. 개인정보 흐름 추적</b><span><x-s>요청의 이메일, 전화번호 같은 값이 로그, DB, 응답, 외부 호출까지 가는 경로를 추적.</x-s> <x-s>JdbcTemplate SQL은 저장되는 컬럼까지 표시</x-s></span></div>
+      <div class="result-item"><b>3. 한 줄은 한 번만 세는 로그 수집</b><span>CSV, syslog, Kafka 중 어디로 들어와도 같은 로그 한 줄은 한 행만 남도록 내용 해시로 중복 제거</span></div>
+      <div class="result-item"><b>4. 프록시 뒤 서비스 판별</b><span>Envoy, Istio처럼 프록시와 서비스가 같은 추적 ID를 쓰는 로그에서 실제로 요청을 처리한 서비스를 골라 연결</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">TROUBLESHOOTING</div>
+    <h2><span class="ph">05 문제 해결 사례:</span> <span class="ph">API 47개 중 0개를 찾던 저장소</span></h2>
+    <div class="story-flow">
+      <div class="story-step">
+        <div class="marker">01</div>
+        <div class="content"><b>문제</b><p>공개 Gradle 멀티 모듈 저장소를 스캔했더니 명세에 있는 API 47개 중 하나도 찾지 못함</p></div>
+      </div>
+      <div class="story-step">
+        <div class="marker">02</div>
+        <div class="content"><b>원인</b><p><x-c>모듈 폴더마다 이름만 적힌 settings.gradle이 있었고,</x-c> <x-c>스캐너가 가장 가까운 파일만 읽어 모듈 사이 의존을 끊어진 것으로 판단</x-c></p></div>
+      </div>
+      <div class="story-step">
+        <div class="marker">03</div>
+        <div class="content"><b>해결</b><p><x-s>Gradle과 같은 규칙으로 변경.</x-s> <x-s><x-c>그 폴더를 include한 가장 바깥 빌드를 기준으로 의존을 찾고,</x-c> <x-c>독립 빌드는 기존 동작을 유지하도록 테스트 추가</x-c></x-s></p></div>
+      </div>
+      <div class="story-step is-result">
+        <div class="marker">04</div>
+        <div class="content"><b>결과</b><p><x-s>47개 중 44개를 찾음.</x-s> <x-s>남은 3개는 명세와 코드의 경로 표기가 다른 경우 등 이 원인과 무관</x-s></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">VALIDATION</div>
+    <h2>06 검증</h2>
+    <table>
+      <tr><th>항목</th><th>결과</th><th>조건</th></tr>
+      <tr><td>개인정보 흐름</td><td>유출 19개 중 16개 탐지, 오탐 0</td><td>직접 만든 예제 28개(유출 19, 정상 9)</td></tr>
+      <tr><td>로그 매핑</td><td>요청 99.1%를 올바른 API에 연결</td><td>자체 벤치마크 로그</td></tr>
+      <tr><td>멀티 모듈 API 식별</td><td>0&nbsp;/ 47&nbsp;→ 44&nbsp;/ 47</td><td>공개 저장소 1개, 수정 전후 비교</td></tr>
+    </table>
+    <p style="margin-top:18px;"><x-c>읽지 못한 코드가 경로에 있으면 "분석 완료"가 아니라</x-c> <x-c>"일부만 분석"으로 표시하고 이유를 함께 남기는 것을 원칙으로 삼았습니다.</x-c></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">RESULTS</div>
+    <h2>07 팀 성과</h2>
+    <div class="result-grid">
+      <div class="result-item"><b>현장 검증</b><span>기업 4곳에서 PoC를 진행했고 2곳이 도입을 검토</span></div>
+      <div class="result-item"><b>취약점 발굴</b><span>버그바운티 10건 제보, 「TS 보안 허점을 찾아라!」 공모전 장려상</span></div>
+      <div class="result-item"><b>연구</b><span>학회 논문 2편 발표, 팀원 5인 공동 특허 출원, KISA&nbsp;· NIST에 의견 제출</span></div>
+      <div class="result-item"><b>커뮤니티</b><span>GitHub 오픈소스 공개, OWASP Noir에 3건 반영(제보 1, PR 2), 한국 CISSP 협회 웨비나 발표</span></div>
+    </div>
+  </div>
+</section>
+
+<section style="border-bottom:none;">
+  <div class="wrap">
+    <div class="eyebrow">LIMITATIONS</div>
+    <h2>08 한계 및 개선 방향</h2>
+    <div class="plain-lines">
+      <div><b>• 저장 후 다시 읽는 흐름</b>: DB에 저장한 개인정보를 다른 API가 다시 읽는 경로는 아직 이어서 추적하지 못함</div>
+      <div><x-s><b>• 호출 없는 API의 판정</b>: 로그 기간이 짧으면 안 쓰는 API와 드물게 쓰는 API를 구분하기 어려움.</x-s> <x-s>최소 관측 기간과 마지막 호출 시각을 함께 보여 주는 방향으로 개선 필요</x-s></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>이가영 (Gayoung Lee)&nbsp;· eyoungblll30@gmail.com</p>
+    <a class="cta" href="https://github.com/BoB-15th-SADE/sade-api" target="_blank" rel="noopener noreferrer">GitHub에서 코드 보기 →</a>
+  </div>
+</footer>
+
+
+<canvas id="rain"></canvas>
+<script>
+(function(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var cv=document.getElementById('rain'), ctx=cv.getContext('2d');
+  var G='01ABCDEF/\\<>[]{}#$%&*+=?!~^|', SIZE=14, W,H,cols,drops,DPR;
+  function size(){
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=W*DPR; cv.height=H*DPR;
+    cv.style.width=W+'px'; cv.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    cols=Math.ceil(W/SIZE);
+    drops=new Array(cols).fill(0).map(function(){return {y:Math.random()*-H, sp:24+Math.random()*50, lit:Math.random()<.18};});
+  }
+  var last=0;
+  function tick(ts){
+    var dt=Math.min(.05,(ts-last)/1000||0); last=ts;
+    ctx.fillStyle='#090a0e'; ctx.globalAlpha=.22; ctx.fillRect(0,0,W,H); ctx.globalAlpha=1;
+    ctx.font=SIZE+'px ui-monospace, Menlo, monospace';
+    for(var i=0;i<cols;i++){
+      var d=drops[i]; d.y+=d.sp*dt;
+      if(d.y>H+SIZE){ d.y=-SIZE-Math.random()*180; d.sp=24+Math.random()*50; d.lit=Math.random()<.18; }
+      ctx.fillStyle=d.lit?'rgba(145,125,211,.42)':'rgba(140,163,217,.22)';
+      ctx.fillText(G[Math.floor(Math.random()*G.length)], i*SIZE, d.y);
+    }
+    requestAnimationFrame(tick);
+  }
+  size(); window.addEventListener('resize',size); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
